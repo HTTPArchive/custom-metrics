@@ -831,7 +831,7 @@ const patterns = {
     chromeStatusID: 5176273954144256,
   },
   'WebMCP': {
-    regEx: /\bnavigator\.modelContext\./g,
+    regEx: /\bnavigator\.modelContext/g,
     where: 'JavaScript',
     supported: (async () => 'modelContext' in navigator)(),
     featureDetection: `(async () => 'modelContext' in navigator)()`,
@@ -840,7 +840,7 @@ const patterns = {
     chromeStatusID: 5117755740913664,
   },
   'Cross-Origin Storage': {
-    regEx: /\bnavigator\.crossOriginStorage\./g,
+    regEx: /\bnavigator\.crossOriginStorage/g,
     where: 'JavaScript',
     supported: (async () => 'crossOriginStorage' in navigator)(),
     featureDetection: `(async () => 'crossOriginStorage' in navigator)()`,
