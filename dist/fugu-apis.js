@@ -840,7 +840,7 @@ const patterns = {
     chromeStatusID: 5117755740913664,
   },
   'Cross-Origin Storage': {
-    regEx: /\bnavigator\.crossOriginStorage\./g,
+    regEx: /\bnavigator\.crossOriginStorage\??\./g,
     where: 'JavaScript',
     supported: (async () => 'crossOriginStorage' in navigator)(),
     featureDetection: `(async () => 'crossOriginStorage' in navigator)()`,
