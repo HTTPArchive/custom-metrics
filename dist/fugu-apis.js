@@ -839,6 +839,15 @@ const patterns = {
     blinkFeatureID: undefined,
     chromeStatusID: 5117755740913664,
   },
+  'Cross-Origin Storage': {
+    regEx: /\bnavigator\.crossOriginStorage\./g,
+    where: 'JavaScript',
+    supported: (async () => 'crossOriginStorage' in navigator)(),
+    featureDetection: `(async () => 'crossOriginStorage' in navigator)()`,
+    documentation: 'https://github.com/WICG/cross-origin-storage/',
+    blinkFeatureID: undefined,
+    chromeStatusID: 5163371507875840,
+  },
 };
 
 const responseBodies = $WPT_BODIES;
