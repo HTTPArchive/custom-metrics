@@ -831,13 +831,22 @@ const patterns = {
     chromeStatusID: 5176273954144256,
   },
   'WebMCP': {
-    regEx: /\bnavigator\.modelContext\./g,
+    regEx: /\bnavigator\.modelContext/g,
     where: 'JavaScript',
     supported: (async () => 'modelContext' in navigator)(),
     featureDetection: `(async () => 'modelContext' in navigator)()`,
     documentation: 'https://github.com/webmachinelearning/webmcp',
     blinkFeatureID: undefined,
     chromeStatusID: 5117755740913664,
+  },
+  'Cross-Origin Storage': {
+    regEx: /\bnavigator\.crossOriginStorage/g,
+    where: 'JavaScript',
+    supported: (async () => 'crossOriginStorage' in navigator)(),
+    featureDetection: `(async () => 'crossOriginStorage' in navigator)()`,
+    documentation: 'https://github.com/WICG/cross-origin-storage/',
+    blinkFeatureID: undefined,
+    chromeStatusID: 5163371507875840,
   },
 };
 
