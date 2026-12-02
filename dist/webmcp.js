@@ -49,6 +49,8 @@
  * @property {boolean} has_window_tool_manager - Whether `'toolManager' in window` is true in the crawl browser.
  */
 
+const responseBodies = $WPT_BODIES;
+
 const MAX_TOOL_NAMES = 50;
 const MAX_TOOL_NAME_LEN = 80;
 
@@ -69,9 +71,9 @@ const NON_EXECUTABLE_SCRIPT_TYPES = new Set([
 ]);
 
 /**
- * Checks whether a `$WPT_BODIES` entry is a JavaScript response (avoiding HTML prose false positives).
+ * Checks whether a response-body entry is a JavaScript response (avoiding HTML prose false positives).
  *
- * @param {Object} entry - A `$WPT_BODIES` HAR response entry.
+ * @param {Object} entry - A HAR response-body entry.
  * @returns {boolean} True when the response is a JavaScript resource with a string body.
  */
 function isJavaScriptBody(entry) {
@@ -113,7 +115,7 @@ function collectDeclarative() {
 }
 
 /**
- * Collects imperative WebMCP API references from `$WPT_BODIES` scripts and executable inline `<script>` tags.
+ * Collects imperative WebMCP API references from script response bodies and executable inline `<script>` tags.
  *
  * @returns {WebmcpImperativeData} Imperative WebMCP reference flags and matching script count.
  */
@@ -143,8 +145,8 @@ function collectImperative() {
     }
   };
 
-  if (typeof $WPT_BODIES !== 'undefined' && Array.isArray($WPT_BODIES)) {
-    for (const entry of $WPT_BODIES) {
+  if (Array.isArray(responseBodies)) {
+    for (const entry of responseBodies) {
       if (isJavaScriptBody(entry)) {
         scanScriptText(entry.response_body);
       }
