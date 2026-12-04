@@ -4,6 +4,8 @@ const path = require('path');
 const { execSync } = require('child_process');
 
 
+const MAX_TEST_URLS = 10;
+
 class WPTTestRunner {
   constructor() {
     this.prBody = process.env.PR_BODY || '';
@@ -20,7 +22,7 @@ class WPTTestRunner {
    */
   getCustomMetrics() {
     return fs.readdirSync('dist/', { withFileTypes: true })
-      .filter(file => path.extname(file.name) === '.js')
+      .filter(file => file.isFile() && !file.isSymbolicLink() && path.extname(file.name) === '.js')
       .map(file => path.basename(file.name, '.js'));
   }
 
@@ -81,7 +83,11 @@ class WPTTestRunner {
     const options = { http_method: 'POST', custom: '' };
 
     customMetrics.forEach(metricName => {
-      options.custom += `[_${metricName}]\n${fs.readFileSync(`./dist/${metricName}.js`, 'utf-8')}\n`;
+      const metricPath = path.join('dist', `${metricName}.js`);
+      if (!fs.lstatSync(metricPath).isFile()) {
+        throw new Error(`Refusing to read non-regular metric file: ${metricPath}`);
+      }
+      options.custom += `[_${metricName}]\n${fs.readFileSync(metricPath, 'utf-8')}\n`;
     });
 
     try {
@@ -183,17 +189,18 @@ Cannot display changed custom metrics due to comment size limits, \
    */
   getTestWebsites() {
     const urlPattern = /\b((http|https):\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}(\/[a-zA-Z0-9_.-]*)*(\?[a-zA-Z0-9_.-]+=[a-zA-Z0-9%_.-]*)?(#?[a-zA-Z0-9%_.=-]*)?)\b/;
-    return this.prBody.split(/\r?\n/).reduce((urls, line, index, lines) => {
+    const urls = this.prBody.split(/\r?\n/).reduce((acc, line, index, lines) => {
       if (line.includes('**Test websites**:')) {
         for (let i = index + 1; i < lines.length; i++) {
           const match = lines[i].match(urlPattern);
           if (match) {
-            urls.push(match[1]);
+            acc.push(match[1]);
           }
         }
       }
-      return urls;
+      return acc;
     }, []);
+    return urls.slice(0, MAX_TEST_URLS);
   }
 
   /**
