@@ -831,10 +831,10 @@ const patterns = {
     chromeStatusID: 5176273954144256,
   },
   'WebMCP': {
-    regEx: /\bnavigator\.modelContext/g,
+    regEx: /\bdocument\.modelContext/g,
     where: 'JavaScript',
-    supported: (async () => 'modelContext' in navigator)(),
-    featureDetection: `(async () => 'modelContext' in navigator)()`,
+    supported: (async () => 'modelContext' in document)(),
+    featureDetection: `(async () => 'modelContext' in document)()`,
     documentation: 'https://github.com/webmachinelearning/webmcp',
     blinkFeatureID: undefined,
     chromeStatusID: 5117755740913664,
