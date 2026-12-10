@@ -300,6 +300,7 @@ return Promise.all([
         has_ucp: false,
         version: null,
         version_is_date: false,
+        supported_versions: [],
         content_type: r.headers.get('content-type'),
         has_payment_handlers: false,
         payment_handlers: [],
@@ -318,6 +319,10 @@ return Promise.all([
           result.version = data.ucp.version || null;
           result.version_is_date = typeof result.version === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(result.version);
 
+          const supportedVersions = data.ucp.supported_versions;
+          if (supportedVersions && typeof supportedVersions === 'object' && !Array.isArray(supportedVersions)) {
+            result.supported_versions = Object.keys(supportedVersions).slice(0, 20);
+          }
           if (data.ucp.payment_handlers && Object.keys(data.ucp.payment_handlers).length > 0) {
             result.has_payment_handlers = true;
             if (!Array.isArray(data.ucp.payment_handlers)) {
@@ -336,7 +341,7 @@ return Promise.all([
           if (capabilities && typeof capabilities === 'object') {
             result.capabilities = (Array.isArray(capabilities)
               ? capabilities.map(c => c && typeof c.name === 'string' ? c.name : null).filter(Boolean)
-              : Object.keys(capabilities)).slice(0, 30);
+              : Object.keys(capabilities)).slice(0, 100);
           }
         }
         if (Array.isArray(data?.payment?.handlers) && data.payment.handlers.length > 0) {
