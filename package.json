@@ -29,6 +29,9 @@
     "jest": "^30.5.2",
     "webpagetest": "github:HTTPArchive/WebPageTest.api-nodejs"
   },
+  "overrides": {
+    "serialize-javascript": "^7.1.5"
+  },
   "jest": {
     "reporters": [
       "default",
