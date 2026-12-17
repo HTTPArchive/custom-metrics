@@ -11,13 +11,13 @@ const fetchWithTimeout = (url) => {
  *
  * @typedef {Object} LlmsTxtValidationMetrics
  * @property {boolean} valid - Whether `/llms.txt` returned a 2xx response with a valid text or markdown Content-Type.
- * @property {string|integer} [message] - Additional failure detail: HTTP status code on non-2xx responses, or the raw Content-Type header on invalid MIME types.
+ * @property {string} [message] - Additional failure detail: HTTP status code on non-2xx responses, or the raw Content-Type header on invalid MIME types.
  * @property {string} [error] - Error or warning reason when validation fails, markdown syntax is malformed, or the fetch throws.
  */
 
 return fetchWithTimeout('/llms.txt')
   .then(response => {
-    if (!response.ok) return JSON.stringify({valid: false, message: response.status, error: "Non OK status code"});
+    if (!response.ok) return JSON.stringify({valid: false, message: String(response.status), error: "Non OK status code"});
     const ct = response.headers.get('Content-Type') || '';
     const mimeType = ct.split(/[;,]/)[0].trim().toLowerCase();
     const validMimeTypes = ['text/plain', 'text/markdown', 'text/x-markdown'];
