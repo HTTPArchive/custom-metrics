@@ -332,21 +332,94 @@ let sync_metrics = {
   request_hostnames_with_cname: (() => {
     let results = {};
 
-    for (const request of $WPT_REQUESTS) {
-      // Add try/catch in case "new URL" throws an exception
-      try {
-        let request_hostname = (new URL(request.url)).hostname;
+    const extractCanonicalNames = (dnsInfo) => {
+      if (!dnsInfo || typeof dnsInfo !== 'object' || !dnsInfo.results) {
+        return [];
+      }
 
-        for (const [origin, dns_info] of Object.entries($WPT_DNS)) {
-          let dns_hostname = (new URL(origin)).hostname;
-
-          if (request_hostname == dns_hostname && request_hostname !== dns_info.results.canonical_names[0]) {
-            results[dns_hostname] = dns_info.results.canonical_names;
+      // Chromium 133+ (chromium/chromium@fcfdd4c689) logs HOST_RESOLVER_DNS_TASK
+      // `results` as an array of HostResolverInternalResult objects rather than a
+      // HostCache::Entry dict with `canonical_names`. Mirror HostCache::Entry by
+      // collecting unique `domain_name` values from `type === 'data'` entries.
+      // Do not filter by `query_type`: standard Chrome merges sorted A/AAAA
+      // results into a single `data` entry with `query_type: 'UNSPECIFIED'`.
+      if (Array.isArray(dnsInfo.results)) {
+        const names = new Set();
+        for (const entry of dnsInfo.results) {
+          if (
+            entry &&
+            entry.type === 'data' &&
+            typeof entry.domain_name === 'string' &&
+            entry.domain_name.length > 0
+          ) {
+            names.add(entry.domain_name);
           }
         }
-      } catch {
-        // continue regardless of error
+        return Array.from(names);
       }
+
+      // Legacy pre-2025 Chromium HostCache::Entry::NetLogParams format.
+      if (Array.isArray(dnsInfo.results.canonical_names)) {
+        return dnsInfo.results.canonical_names.filter(
+          name => typeof name === 'string' && name.length > 0
+        );
+      }
+
+      return [];
+    };
+
+    try {
+      const dnsCanonicalNames = new Map();
+      for (const [origin, dns_info] of Object.entries($WPT_DNS || {})) {
+        try {
+          const dns_hostname = (new URL(origin)).hostname;
+          if (!dns_hostname) {
+            continue;
+          }
+
+          const canonicalNames = extractCanonicalNames(dns_info);
+          if (canonicalNames.length === 0) {
+            continue;
+          }
+
+          const existing = dnsCanonicalNames.get(dns_hostname);
+          if (existing) {
+            for (const name of canonicalNames) {
+              existing.add(name);
+            }
+          } else {
+            dnsCanonicalNames.set(dns_hostname, new Set(canonicalNames));
+          }
+        } catch {
+          // continue regardless of malformed origin URL
+        }
+      }
+
+      for (const request of ($WPT_REQUESTS || [])) {
+        // Add try/catch in case "new URL" throws an exception
+        try {
+          const request_hostname = (new URL(request.url)).hostname;
+          if (!request_hostname || Object.prototype.hasOwnProperty.call(results, request_hostname)) {
+            continue;
+          }
+
+          const namesSet = dnsCanonicalNames.get(request_hostname);
+          if (!namesSet) {
+            continue;
+          }
+
+          const canonicalNames = Array.from(namesSet)
+            .filter(name => name.toLowerCase() !== request_hostname)
+            .sort();
+          if (canonicalNames.length > 0) {
+            results[request_hostname] = canonicalNames;
+          }
+        } catch {
+          // continue regardless of error
+        }
+      }
+    } catch {
+      // keep partial results if $WPT_DNS / $WPT_REQUESTS is unavailable
     }
 
     return results;

@@ -78,8 +78,8 @@ For complex metrics like [almanac.js](./dist/almanac.js) you can more easily exp
 
 ### Automated WPT test runs
 
-1. WPT tests are running using [WPT API wrapper](https://github.com/HTTPArchive/WebPageTest.api-nodejs).
-2. Test runs are using a private WPT instance, set by the `WPT_HOST` environment variable.
+1. WPT tests are run directly against the WebPageTest HTTP API (`runtest.php` / `jsonResult.php`) via [`tests/wpt.js`](./tests/wpt.js).
+2. Test runs are using a private WPT instance, set by the `WPT_SERVER` environment variable.
 3. By default, WebAlmanac website is used for testing in every PR.
 4. PR author can define a list of websites to test additionally, by using a markdown list as shown in [PR template](https://github.com/HTTPArchive/custom-metrics/blob/main/.github/PULL_REQUEST_TEMPLATE/custom_metrics_pr_template.md).
 
