@@ -9,8 +9,10 @@ const fetchWithTimeout = (url) => {
 return fetchWithTimeout('/llms.txt')
   .then(response => {
     if (!response.ok) return JSON.stringify({valid: false, message: response.status, error: "Non OK status code"});
-    const ct = response.headers.get('Content-Type')||'';
-    if (!ct.toLowerCase().includes('text/plain')) return JSON.stringify({valid: false, message: ct, error: "Invalid content type"});
+    const ct = response.headers.get('Content-Type') || '';
+    const mimeType = ct.split(/[;,]/)[0].trim().toLowerCase();
+    const validMimeTypes = ['text/plain', 'text/markdown', 'text/x-markdown'];
+    if (!validMimeTypes.includes(mimeType)) return JSON.stringify({valid: false, message: ct, error: "Invalid content type"});
     return response.text().then(text => {
       const m = s => (text.match(new RegExp(`\\${s}`,'g'))||[]).length;
       if (m('[')!==m(']')||m('(')!==m(')')) return JSON.stringify({valid: true, error: "Invalid markdown: Unmatched braces"});
