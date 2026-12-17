@@ -37,7 +37,7 @@ class WPTTestRunner {
   getChangedCustomMetrics() {
     const stdout = execSync('git diff --name-only --diff-filter=ACMRT origin/main', { encoding: 'utf-8' });
     return Array.from(new Set(stdout.split('\n')
-      .filter(file => /^dist\/.*\.js$/.test(file))
+      .filter(file => /^dist\/[^/]+\.js$/.test(file) && fs.existsSync(file) && fs.lstatSync(file).isFile())
       .map(file => path.basename(file, '.js'))))
       .sort();
   }

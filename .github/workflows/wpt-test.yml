@@ -42,7 +42,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Run WebPageTest with unit tests
-        run: npm test
+        run: npx jest --runTestsByPath tests/unit-tests.test.js
         env:
           WPT_SERVER: "webpagetest.httparchive.org"
           WPT_API_KEY: ${{ secrets.HA_API_KEY }}

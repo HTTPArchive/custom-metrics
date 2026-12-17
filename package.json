@@ -17,6 +17,17 @@
     "jest": "^30.5.2"
   },
   "jest": {
+    "roots": [
+      "<rootDir>/tests"
+    ],
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/dist/",
+      "<rootDir>/inject-dist/"
+    ],
     "reporters": [
       "default",
       [
