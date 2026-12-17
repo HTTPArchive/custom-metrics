@@ -1,17 +1,21 @@
-const WebPageTest = require('webpagetest');
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
+const timers = require('node:timers/promises');
 
 
 const MAX_TEST_URLS = 10;
+const POLL_INTERVAL_MS = 13000;
 
 class WPTTestRunner {
   constructor() {
     this.prBody = process.env.PR_BODY || '';
     this.wptServer = process.env.WPT_SERVER || 'webpagetest.httparchive.org';
-    const wptApiKey = process.env.WPT_API_KEY;
-    this.wpt = new WebPageTest(this.wptServer, wptApiKey);
+    this.wptApiKey = process.env.WPT_API_KEY || '';
+    const normalizedServer = /^https?:\/\//i.test(this.wptServer)
+      ? this.wptServer
+      : `https://${this.wptServer}`;
+    this.serverUrl = normalizedServer.endsWith('/') ? normalizedServer : `${normalizedServer}/`;
     this.testResultsFile = 'comment.md';
     this.commentSizeLimitHit = false;
   }
@@ -59,16 +63,63 @@ class WPTTestRunner {
    * @param {object} options WebPageTest options
    * @returns {Promise<object>} Test results
    */
-  runTestAndWait(url, options) {
-    return new Promise((resolve, reject) => {
-      this.wpt.runTestAndWait(url, options, (error, response) => {
-        if (error || response.statusCode !== 200) {
-          reject(error || response);
-        } else {
-          resolve(response);
-        }
-      });
+  async runTestAndWait(url, options = {}) {
+    const headers = this.wptApiKey ? { 'X-WPT-API-KEY': this.wptApiKey } : {};
+    const body = new URLSearchParams({
+      url,
+      f: 'json',
+      ...(this.wptApiKey ? { k: this.wptApiKey } : {}),
+      ...(options.custom ? { custom: options.custom } : {}),
     });
+
+    const startRes = await fetch(new URL('runtest.php', this.serverUrl), {
+      method: 'POST',
+      headers,
+      body,
+    });
+    if (!startRes.ok) {
+      throw new Error(`WPT API error (runtest.php): ${startRes.status} ${startRes.statusText}`);
+    }
+
+    const startResponse = await startRes.json();
+    const testId = startResponse?.data?.testId;
+    if (startResponse?.statusCode !== 200 || !testId) {
+      throw new Error(
+        `Failed to start WPT test: ${startResponse?.statusCode} ${startResponse?.statusText || ''}`.trim()
+      );
+    }
+
+    const resultUrl = new URL('jsonResult.php', this.serverUrl);
+    resultUrl.searchParams.set('test', testId);
+
+    let response;
+    while (true) {
+      console.log(
+        response?.data?.statusText ||
+          response?.statusText ||
+          'Testing is in progress, please be patient'
+      );
+      await timers.setTimeout(POLL_INTERVAL_MS);
+
+      const pollRes = await fetch(resultUrl, { headers });
+      if (!pollRes.ok) {
+        throw new Error(`WPT API error (jsonResult.php): ${pollRes.status} ${pollRes.statusText}`);
+      }
+
+      response = await pollRes.json();
+      const statusCode = response?.statusCode;
+      if (!(statusCode >= 100 && statusCode < 200)) {
+        break;
+      }
+    }
+
+    if (response?.statusCode !== 200) {
+      throw new Error(
+        `WPT test ${testId} failed: ${response?.statusCode} ${response?.statusText || ''}`.trim()
+      );
+    }
+
+    return response;
   }
 
   /**
