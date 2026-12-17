@@ -38,6 +38,9 @@ jobs:
       - name: Validate JSDoc vs Code
         run: npm run validate:docs
 
+      - name: Run Docs Generator Unit Tests
+        run: npx jest tests/generate-docs.test.js
+
   sync:
     name: Sync Documentation to httparchive.org
     needs: validate
