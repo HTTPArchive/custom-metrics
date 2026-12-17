@@ -6,6 +6,15 @@ const fetchWithTimeout = (url) => {
   return fetch(url, {signal: controller.signal});
 }
 
+/**
+ * Validation result for a site's `/llms.txt` file.
+ *
+ * @typedef {Object} LlmsTxtValidationMetrics
+ * @property {boolean} valid - Whether `/llms.txt` returned a 2xx response with a valid text or markdown Content-Type.
+ * @property {string|integer} [message] - Additional failure detail: HTTP status code on non-2xx responses, or the raw Content-Type header on invalid MIME types.
+ * @property {string} [error] - Error or warning reason when validation fails, markdown syntax is malformed, or the fetch throws.
+ */
+
 return fetchWithTimeout('/llms.txt')
   .then(response => {
     if (!response.ok) return JSON.stringify({valid: false, message: response.status, error: "Non OK status code"});
@@ -21,5 +30,5 @@ return fetchWithTimeout('/llms.txt')
     });
   })
   .catch(error => {
-    return JSON.stringify({valid: false, message: error.message, error: error});
+    return JSON.stringify({valid: false, error: error.message});
   });

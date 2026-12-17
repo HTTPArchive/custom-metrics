@@ -220,16 +220,36 @@ function extractReturnKeysAndNested(code) {
         ) {
           const methodName = expr.callee.property.name;
 
-          // If .then(), extract return from primary success callback
+          // If .then(), extract returns from primary success callback (including control-flow branches)
           if (methodName === 'then' && expr.arguments.length > 0) {
             const thenCallback = expr.arguments[0];
             if (thenCallback && (thenCallback.type === 'ArrowFunctionExpression' || thenCallback.type === 'FunctionExpression')) {
-              if (thenCallback.body.type === 'BlockStatement') {
-                for (const stmt of thenCallback.body.body) {
-                  if (stmt.type === 'ReturnStatement') {
-                    extractFromExpression(stmt.argument);
+              const collectBlockReturns = (node) => {
+                if (!node) return;
+                if (node.type === 'ReturnStatement') {
+                  extractFromExpression(node.argument);
+                } else if (node.type === 'BlockStatement') {
+                  for (const stmt of node.body) {
+                    collectBlockReturns(stmt);
+                  }
+                } else if (node.type === 'IfStatement') {
+                  collectBlockReturns(node.consequent);
+                  collectBlockReturns(node.alternate);
+                } else if (node.type === 'TryStatement') {
+                  collectBlockReturns(node.block);
+                  if (node.handler) collectBlockReturns(node.handler.body);
+                  collectBlockReturns(node.finalizer);
+                } else if (node.type === 'SwitchStatement') {
+                  for (const switchCase of node.cases) {
+                    for (const stmt of switchCase.consequent) {
+                      collectBlockReturns(stmt);
+                    }
                   }
                 }
+              };
+
+              if (thenCallback.body.type === 'BlockStatement') {
+                collectBlockReturns(thenCallback.body);
               } else {
                 extractFromExpression(thenCallback.body);
               }
