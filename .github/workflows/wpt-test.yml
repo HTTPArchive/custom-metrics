@@ -38,11 +38,41 @@ jobs:
           git fetch origin ${{ github.event.pull_request.head.sha }}
           git checkout ${{ github.event.pull_request.head.sha }} -- dist/
 
+      - name: Validate fork dist/ checkout
+        if: |
+          github.event_name == 'pull_request_target' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          set -euo pipefail
+          if [ -n "$(find dist -type l)" ]; then
+            echo "::error::Symlinks are not allowed under dist/"
+            exit 1
+          fi
+          if [ -n "$(find dist -mindepth 1 -type d)" ]; then
+            echo "::error::Subdirectories are not allowed under dist/"
+            exit 1
+          fi
+          for f in dist/*; do
+            [ -e "$f" ] || continue
+            case "$(basename "$f")" in
+              *.test.js|*.spec.js)
+                echo "::error::Test files are not allowed under dist/: $f"
+                exit 1
+                ;;
+              *.js)
+                ;;
+              *)
+                echo "::error::Non-JS files are not allowed under dist/: $f"
+                exit 1
+                ;;
+            esac
+          done
+
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
       - name: Run WebPageTest with unit tests
-        run: npm test
+        run: npx jest --runTestsByPath tests/unit-tests.test.js
         env:
           WPT_SERVER: "webpagetest.httparchive.org"
           WPT_API_KEY: ${{ secrets.HA_API_KEY }}
