@@ -41,6 +41,9 @@ jobs:
       - name: Run Docs Generator Unit Tests
         run: npx jest tests/generate-docs.test.js
 
+      - name: Run Docs Validator Unit Tests
+        run: node --test tests/validate-docs.spec.js
+
   sync:
     name: Sync Documentation to httparchive.org
     needs: validate

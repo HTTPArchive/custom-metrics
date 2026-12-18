@@ -70,6 +70,18 @@ function inferTypeFromNode(node) {
 }
 
 /**
+ * Records an inferred type for a property key, unioning distinct types across branches.
+ */
+function recordPropertyType(propertyTypes, keyName, inferred) {
+  if (!inferred) return;
+  const parts = new Set(propertyTypes[keyName] ? propertyTypes[keyName].split('|') : []);
+  for (const part of inferred.split('|')) {
+    if (part) parts.add(part);
+  }
+  propertyTypes[keyName] = Array.from(parts).join('|');
+}
+
+/**
  * Extracts object property keys from an AST ObjectExpression node.
  * Handles spread elements if the referenced identifier is found in variable declarations.
  */
@@ -88,9 +100,7 @@ function extractObjectKeys(objNode, scopeBindings = {}, propertyTypes = {}) {
       if (keyName) {
         keys.add(keyName);
         const inferred = inferTypeFromNode(prop.value);
-        if (inferred && !propertyTypes[keyName]) {
-          propertyTypes[keyName] = inferred;
-        }
+        recordPropertyType(propertyTypes, keyName, inferred);
       }
     } else if (prop.type === 'SpreadElement') {
       if (prop.argument.type === 'Identifier') {
@@ -148,9 +158,7 @@ function extractReturnKeysAndNested(code) {
               const keyName = left.property.name;
               keys.add(keyName);
               const inferred = inferTypeFromNode(path.node.right);
-              if (inferred && !propertyTypes[keyName]) {
-                propertyTypes[keyName] = inferred;
-              }
+              recordPropertyType(propertyTypes, keyName, inferred);
             }
           }
         });
@@ -180,9 +188,7 @@ function extractReturnKeysAndNested(code) {
       if (p.node.left.type === 'MemberExpression' && p.node.left.property.type === 'Identifier') {
         const keyName = p.node.left.property.name;
         const inferred = inferTypeFromNode(p.node.right);
-        if (inferred && !propertyTypes[keyName]) {
-          propertyTypes[keyName] = inferred;
-        }
+        recordPropertyType(propertyTypes, keyName, inferred);
       }
     },
     ReturnStatement(p) {
@@ -192,7 +198,7 @@ function extractReturnKeysAndNested(code) {
       const arg = p.node.argument;
       if (!arg) return;
 
-      function extractFromExpression(expr) {
+      function extractFromExpression(expr, recordKeys = true) {
         if (!expr) return;
 
         // Pattern: JSON.stringify(OBJ)
@@ -206,10 +212,14 @@ function extractReturnKeysAndNested(code) {
           const jsonArg = expr.arguments[0];
           if (jsonArg.type === 'ObjectExpression') {
             const keys = extractObjectKeys(jsonArg, scopeBindings, propertyTypes);
-            for (const k of keys) returnedKeys.add(k);
+            if (recordKeys) {
+              for (const k of keys) returnedKeys.add(k);
+            }
           } else if (jsonArg.type === 'Identifier' && scopeBindings[jsonArg.name]) {
             const keys = extractObjectKeys(scopeBindings[jsonArg.name], scopeBindings, propertyTypes);
-            for (const k of keys) returnedKeys.add(k);
+            if (recordKeys) {
+              for (const k of keys) returnedKeys.add(k);
+            }
           }
         }
         // Pattern: Promise chains (.then, .catch, .finally)
@@ -220,14 +230,16 @@ function extractReturnKeysAndNested(code) {
         ) {
           const methodName = expr.callee.property.name;
 
-          // If .then(), extract returns from primary success callback (including control-flow branches)
-          if (methodName === 'then' && expr.arguments.length > 0) {
-            const thenCallback = expr.arguments[0];
-            if (thenCallback && (thenCallback.type === 'ArrowFunctionExpression' || thenCallback.type === 'FunctionExpression')) {
+          // If .then() or .catch(), extract returns from callback (including control-flow branches).
+          // For .catch(), record propertyTypes without adding catch-only fallback keys to returnedKeys.
+          if ((methodName === 'then' || methodName === 'catch') && expr.arguments.length > 0) {
+            const callback = expr.arguments[0];
+            const shouldRecordKeys = recordKeys && methodName === 'then';
+            if (callback && (callback.type === 'ArrowFunctionExpression' || callback.type === 'FunctionExpression')) {
               const collectBlockReturns = (node) => {
                 if (!node) return;
                 if (node.type === 'ReturnStatement') {
-                  extractFromExpression(node.argument);
+                  extractFromExpression(node.argument, shouldRecordKeys);
                 } else if (node.type === 'BlockStatement') {
                   for (const stmt of node.body) {
                     collectBlockReturns(stmt);
@@ -248,23 +260,25 @@ function extractReturnKeysAndNested(code) {
                 }
               };
 
-              if (thenCallback.body.type === 'BlockStatement') {
-                collectBlockReturns(thenCallback.body);
+              if (callback.body.type === 'BlockStatement') {
+                collectBlockReturns(callback.body);
               } else {
-                extractFromExpression(thenCallback.body);
+                extractFromExpression(callback.body, shouldRecordKeys);
               }
             }
           }
 
           // Recursively traverse up the promise chain
           if (expr.callee.object) {
-            extractFromExpression(expr.callee.object);
+            extractFromExpression(expr.callee.object, recordKeys);
           }
         }
         // Direct ObjectExpression
         else if (expr.type === 'ObjectExpression') {
           const keys = extractObjectKeys(expr, scopeBindings, propertyTypes);
-          for (const k of keys) returnedKeys.add(k);
+          if (recordKeys) {
+            for (const k of keys) returnedKeys.add(k);
+          }
         }
       }
 
