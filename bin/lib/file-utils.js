@@ -7,7 +7,8 @@ const path = require('path');
 // Set to null or ['*'] to require JSDoc for all files in dist/.
 const REQUIRED_METRICS = [
   'privacy.js',
-  'ads.js'
+  'ads.js',
+  'llms_txt_validation.js'
 ];
 
 /**

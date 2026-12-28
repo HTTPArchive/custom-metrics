@@ -11,13 +11,14 @@ on:
 jobs:
   test:
     name: WebPageTest Test Cases
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -38,10 +39,10 @@ jobs:
           git checkout ${{ github.event.pull_request.head.sha }} -- dist/
 
       - name: Install dependencies
-        run: npm install jest webpagetest
+        run: npm ci --ignore-scripts
 
       - name: Run WebPageTest with unit tests
-        run: npm test
+        run: npx jest --runTestsByPath tests/unit-tests.test.js
         env:
           WPT_SERVER: "webpagetest.httparchive.org"
           WPT_API_KEY: ${{ secrets.HA_API_KEY }}
@@ -54,7 +55,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
 
       - name: Add comment to PR
-        uses: mshick/add-pr-comment@v3
+        uses: mshick/add-pr-comment@ec328af66588ab8f77cdeb2c264f14aba45bbf59 # v3
         if: always() && hashFiles('comment.md') != ''
         with:
           refresh-message-position: true

@@ -1,15 +1,21 @@
-const WebPageTest = require('webpagetest');
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
+const timers = require('node:timers/promises');
 
+
+const MAX_TEST_URLS = 10;
+const POLL_INTERVAL_MS = 13000;
 
 class WPTTestRunner {
   constructor() {
     this.prBody = process.env.PR_BODY || '';
     this.wptServer = process.env.WPT_SERVER || 'webpagetest.httparchive.org';
-    const wptApiKey = process.env.WPT_API_KEY;
-    this.wpt = new WebPageTest(this.wptServer, wptApiKey);
+    this.wptApiKey = process.env.WPT_API_KEY || '';
+    const normalizedServer = /^https?:\/\//i.test(this.wptServer)
+      ? this.wptServer
+      : `https://${this.wptServer}`;
+    this.serverUrl = normalizedServer.endsWith('/') ? normalizedServer : `${normalizedServer}/`;
     this.testResultsFile = 'comment.md';
     this.commentSizeLimitHit = false;
   }
@@ -20,7 +26,7 @@ class WPTTestRunner {
    */
   getCustomMetrics() {
     return fs.readdirSync('dist/', { withFileTypes: true })
-      .filter(file => path.extname(file.name) === '.js')
+      .filter(file => file.isFile() && !file.isSymbolicLink() && path.extname(file.name) === '.js')
       .map(file => path.basename(file.name, '.js'));
   }
 
@@ -31,7 +37,7 @@ class WPTTestRunner {
   getChangedCustomMetrics() {
     const stdout = execSync('git diff --name-only --diff-filter=ACMRT origin/main', { encoding: 'utf-8' });
     return Array.from(new Set(stdout.split('\n')
-      .filter(file => /^dist\/.*\.js$/.test(file))
+      .filter(file => /^dist\/[^/]+\.js$/.test(file) && fs.existsSync(file) && fs.lstatSync(file).isFile())
       .map(file => path.basename(file, '.js'))))
       .sort();
   }
@@ -57,16 +63,63 @@ class WPTTestRunner {
    * @param {object} options WebPageTest options
    * @returns {Promise<object>} Test results
    */
-  runTestAndWait(url, options) {
-    return new Promise((resolve, reject) => {
-      this.wpt.runTestAndWait(url, options, (error, response) => {
-        if (error || response.statusCode !== 200) {
-          reject(error || response);
-        } else {
-          resolve(response);
-        }
-      });
+  async runTestAndWait(url, options = {}) {
+    const headers = this.wptApiKey ? { 'X-WPT-API-KEY': this.wptApiKey } : {};
+    const body = new URLSearchParams({
+      url,
+      f: 'json',
+      ...(this.wptApiKey ? { k: this.wptApiKey } : {}),
+      ...(options.custom ? { custom: options.custom } : {}),
     });
+
+    const startRes = await fetch(new URL('runtest.php', this.serverUrl), {
+      method: 'POST',
+      headers,
+      body,
+    });
+    if (!startRes.ok) {
+      throw new Error(`WPT API error (runtest.php): ${startRes.status} ${startRes.statusText}`);
+    }
+
+    const startResponse = await startRes.json();
+    const testId = startResponse?.data?.testId;
+    if (startResponse?.statusCode !== 200 || !testId) {
+      throw new Error(
+        `Failed to start WPT test: ${startResponse?.statusCode} ${startResponse?.statusText || ''}`.trim()
+      );
+    }
+
+    const resultUrl = new URL('jsonResult.php', this.serverUrl);
+    resultUrl.searchParams.set('test', testId);
+
+    let response;
+    while (true) {
+      console.log(
+        response?.data?.statusText ||
+          response?.statusText ||
+          'Testing is in progress, please be patient'
+      );
+      await timers.setTimeout(POLL_INTERVAL_MS);
+
+      const pollRes = await fetch(resultUrl, { headers });
+      if (!pollRes.ok) {
+        throw new Error(`WPT API error (jsonResult.php): ${pollRes.status} ${pollRes.statusText}`);
+      }
+
+      response = await pollRes.json();
+      const statusCode = response?.statusCode;
+      if (!(statusCode >= 100 && statusCode < 200)) {
+        break;
+      }
+    }
+
+    if (response?.statusCode !== 200) {
+      throw new Error(
+        `WPT test ${testId} failed: ${response?.statusCode} ${response?.statusText || ''}`.trim()
+      );
+    }
+
+    return response;
   }
 
   /**
@@ -81,7 +134,11 @@ class WPTTestRunner {
     const options = { http_method: 'POST', custom: '' };
 
     customMetrics.forEach(metricName => {
-      options.custom += `[_${metricName}]\n${fs.readFileSync(`./dist/${metricName}.js`, 'utf-8')}\n`;
+      const metricPath = path.join('dist', `${metricName}.js`);
+      if (!fs.lstatSync(metricPath).isFile()) {
+        throw new Error(`Refusing to read non-regular metric file: ${metricPath}`);
+      }
+      options.custom += `[_${metricName}]\n${fs.readFileSync(metricPath, 'utf-8')}\n`;
     });
 
     try {
@@ -183,17 +240,18 @@ Cannot display changed custom metrics due to comment size limits, \
    */
   getTestWebsites() {
     const urlPattern = /\b((http|https):\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}(\/[a-zA-Z0-9_.-]*)*(\?[a-zA-Z0-9_.-]+=[a-zA-Z0-9%_.-]*)?(#?[a-zA-Z0-9%_.=-]*)?)\b/;
-    return this.prBody.split(/\r?\n/).reduce((urls, line, index, lines) => {
+    const urls = this.prBody.split(/\r?\n/).reduce((acc, line, index, lines) => {
       if (line.includes('**Test websites**:')) {
         for (let i = index + 1; i < lines.length; i++) {
           const match = lines[i].match(urlPattern);
           if (match) {
-            urls.push(match[1]);
+            acc.push(match[1]);
           }
         }
       }
-      return urls;
+      return acc;
     }, []);
+    return urls.slice(0, MAX_TEST_URLS);
   }
 
   /**
